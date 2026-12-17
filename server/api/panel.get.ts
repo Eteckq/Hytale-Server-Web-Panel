@@ -1,16 +1,19 @@
 import dockerService from '../services/DockerService'
 import settingsService from '../services/SettingsService'
+import progressService from '../services/ProgressService'
 
 const handler = defineEventHandler(async () => {
-    const [status, stats, installedVersion] = await Promise.all([
+    const [status, stats, installedVersion, progress] = await Promise.all([
         dockerService.getStatus(),
         dockerService.getStats(),
         settingsService.installedVersion(),
+        progressService.getProgress(),
     ])
     const latestVersion = settingsService.getCachedLastVersion().version
     return {
         status,
         stats,
+        stage: progress.stage,
         version: {
             installed: installedVersion,
             latest: latestVersion,

@@ -4,10 +4,10 @@
             <div class="stat-label"><i class="pi pi-power-off" /> Status</div>
             <div class="flex items-center gap-2 mt-2">
                 <span class="relative flex w-2.5 h-2.5">
-                    <span v-if="running" class="absolute inline-flex w-full h-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
-                    <span class="relative inline-flex w-2.5 h-2.5 rounded-full" :class="running ? 'bg-emerald-400' : 'bg-red-500'" />
+                    <span v-if="running" class="absolute inline-flex w-full h-full rounded-full opacity-60 animate-ping" :class="statusInfo.dot" />
+                    <span class="relative inline-flex w-2.5 h-2.5 rounded-full" :class="statusInfo.dot" />
                 </span>
-                <span class="stat-value">{{ !data ? '…' : running ? 'Online' : 'Offline' }}</span>
+                <span class="stat-value">{{ !data ? '…' : statusInfo.label }}</span>
             </div>
             <div class="stat-hint">{{ uptime }}</div>
         </div>
@@ -48,6 +48,18 @@ const props = defineProps<{
 }>()
 
 const running = computed(() => !!props.data?.status.running)
+
+const statusInfo = computed(() => {
+    if (!running.value) return { label: 'Offline', dot: 'bg-red-500' }
+    switch (props.data?.stage) {
+        case 'online': return { label: 'Online', dot: 'bg-emerald-400' }
+        case 'error': return { label: 'Error', dot: 'bg-red-500' }
+        case 'stopping': return { label: 'Stopping', dot: 'bg-amber-400' }
+        case 'auth': return { label: 'Login needed', dot: 'bg-amber-400' }
+        case 'starting': return { label: 'Starting', dot: 'bg-amber-400' }
+        default: return { label: 'Installing', dot: 'bg-sky-400' }
+    }
+})
 const stats = computed(() => {
     const s = props.data?.stats
     return s && !('error' in s) ? s : null

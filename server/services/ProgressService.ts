@@ -19,6 +19,7 @@ const STAGES = new Set<Stage>(['preparing', 'auth', 'downloading', 'extracting',
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g
 const DOWNLOAD = /\]\s*([\d.]+)%\s*\(([^)]+)\)/
 const USER_CODE = /user_code=([\w-]+)/
+const DOWNLOAD_PHASE = new Set<Stage>(['preparing', 'auth', 'downloading'])
 
 /**
  * Follows the Hytale container logs to know what the server is doing:
@@ -69,7 +70,9 @@ class ProgressService {
             return
         }
 
-        const code = line.match(USER_CODE)?.[1]
+        // Only the downloader login blocks the install. Once the server runs, a device code
+        // comes from "auth login device" (server login) and is handled from the console.
+        const code = DOWNLOAD_PHASE.has(this.state.stage) ? line.match(USER_CODE)?.[1] : undefined
         if (code) {
             this.set({
                 stage: 'auth',
