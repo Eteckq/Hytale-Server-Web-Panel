@@ -16,6 +16,7 @@ const handler = defineEventHandler(async () => {
             latest: latestVersion,
             updateAvailable: !!latestVersion && !!installedVersion && latestVersion !== installedVersion,
             patchline: settingsService.getPatchline(),
+            downloaderAuth: settingsService.downloaderAuth,
         },
     }
 })

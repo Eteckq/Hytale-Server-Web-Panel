@@ -32,9 +32,6 @@ update_downloader() {
 
 # Function to run Hytale Downloader
 run_downloader() {
-    # Download the downloader tool
-    DOWNLOADER_BIN="${DOWNLOADER_DIR}/hytale-downloader-linux-amd64"
-
     DOWNLOADER_BIN="${DOWNLOADER_DIR}/hytale-downloader-linux-amd64"
 
     cd "$DOWNLOADER_DIR"
@@ -60,10 +57,20 @@ run_downloader() {
         fi
         
         
-        # Run downloader directly - output goes straight to console
-        ./hytale-downloader-linux-amd64 -patchline "$PATCHLINE" -download-path "$DOWNLOAD_PATH" -skip-update-check
-        RESULT=$?
-        
+        # Run the downloader: output goes to the console and is kept to detect auth errors
+        DL_LOG=$(mktemp)
+        ./hytale-downloader-linux-amd64 -patchline "$PATCHLINE" -download-path "$DOWNLOAD_PATH" -skip-update-check \
+            -credentials-path "$CREDENTIALS_FILE" 2>&1 | tee "$DL_LOG"
+        RESULT=${PIPESTATUS[0]}
+
+        # Expired / revoked credentials: drop them so the next attempt asks for a new login
+        if grep -qE 'invalid_grant|refresh token is (malformed|invalid)' "$DL_LOG"; then
+            rm -f "$DL_LOG" "$CREDENTIALS_FILE"
+            echo "[WARN] Saved Hytale credentials are no longer valid, a new login is required."
+            continue
+        fi
+        rm -f "$DL_LOG"
+
         if [ $RESULT -eq 0 ] && [ -f "$DOWNLOAD_PATH" ]; then
             echo "[INFO] Download successful!"
             break
@@ -97,7 +104,8 @@ run_downloader() {
         echo "[INFO] Extraction complete!"
 
         cd "$DOWNLOADER_DIR"
-        INSTALLED_VER=$(./hytale-downloader-linux-amd64 -patchline "$PATCHLINE" -print-version 2>/dev/null)
+        INSTALLED_VER=$(./hytale-downloader-linux-amd64 -patchline "$PATCHLINE" -print-version -skip-update-check \
+            -credentials-path "$CREDENTIALS_FILE" 2>/dev/null | tail -n 1)
         if [ -n "$INSTALLED_VER" ]; then
             echo "$INSTALLED_VER" > "$VERSION_FILE"
             echo "[INFO] Saved version $INSTALLED_VER to $VERSION_FILE"

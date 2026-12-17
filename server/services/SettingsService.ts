@@ -17,6 +17,9 @@ class SettingsService {
         timestamp: null as number | null,
     }
 
+    /** State of the downloader login: 'missing' or 'expired' means a new login is needed */
+    downloaderAuth: 'ok' | 'missing' | 'expired' | 'unknown' = 'unknown'
+
     private pendingRefresh: Promise<{ version: string | null, timestamp: number | null }> | null = null
 
     /** Concurrent callers share the same downloader run */
@@ -54,7 +57,8 @@ class SettingsService {
             return null
         }
         if (!await fs.pathExists(this.credentialsPath)) {
-            console.error('Credentials file not found')
+            // Keep 'expired' so the UI explains why the credentials disappeared
+            if (this.downloaderAuth !== 'expired') this.downloaderAuth = 'missing'
             return null
         }
         try {
@@ -64,13 +68,30 @@ class SettingsService {
                 '-skip-update-check',
                 '-credentials-path', this.credentialsPath,
             ], { timeout: 60_000 })
-            if (stderr) console.error('stderr:', stderr)
-            // The version is the last non-empty line
-            return stdout.trim().split(/\r?\n/).pop()?.trim() || null
-        } catch (error) {
-            console.error('Error getting last version:', error)
+            if (await this.handleAuthError(stdout + stderr)) return null
+            // The version is the last non-empty line, e.g. "0.8.2"
+            const version = stdout.trim().split(/\r?\n/).pop()?.trim()
+            if (!version || !/^[\w.+-]+$/.test(version)) {
+                console.error('Unexpected downloader output:', stdout, stderr)
+                return null
+            }
+            this.downloaderAuth = 'ok'
+            return version
+        } catch (error: any) {
+            if (!await this.handleAuthError(`${error?.stdout ?? ''}${error?.stderr ?? ''}`)) {
+                console.error('Error getting last version:', error)
+            }
             return null
         }
+    }
+
+    /** Expired / revoked login: remove it so the next download asks for a new one */
+    private async handleAuthError(output: string) {
+        if (!/invalid_grant|refresh token is (malformed|invalid)/.test(output)) return false
+        await fs.remove(this.credentialsPath)
+        this.downloaderAuth = 'expired'
+        console.error('Hytale downloader credentials are no longer valid, they have been removed')
+        return true
     }
 
     public getPatchline() {

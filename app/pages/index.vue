@@ -8,6 +8,11 @@
             <ActionButtons :running="data?.status.running" @refresh="refresh" />
         </div>
 
+        <Message v-if="data?.version.downloaderAuth === 'expired'" severity="warn" icon="pi pi-key">
+            The Hytale account login has expired: version checks and updates are paused.
+            <NuxtLink to="/settings" class="underline font-medium">Log in again from Settings</NuxtLink>.
+        </Message>
+
         <HeaderInfo :data="data" />
 
         <div>

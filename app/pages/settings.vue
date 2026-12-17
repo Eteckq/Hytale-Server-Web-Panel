@@ -36,6 +36,11 @@
                 </div>
             </div>
 
+            <Message v-if="data?.downloaderAuth === 'expired' || data?.downloaderAuth === 'missing'" severity="warn" icon="pi pi-key">
+                {{ data.downloaderAuth === 'expired' ? 'The Hytale account login has expired.' : 'No Hytale account is logged in.' }}
+                Click the button below, then authorize the device from the Dashboard console to log in again.
+            </Message>
+
             <p class="text-xs text-surface-500">
                 The latest version is checked automatically every few hours. Updating stops the server, re-downloads the
                 server files (worlds, mods and configs are kept) and starts it again.

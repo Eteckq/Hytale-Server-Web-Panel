@@ -5,6 +5,7 @@ export default defineEventHandler(async (event) => {
     return {
         patchline: SettingsService.getPatchline(),
         lastVersion: SettingsService.getCachedLastVersion(),
-        installedVersion: await SettingsService.installedVersion()
+        installedVersion: await SettingsService.installedVersion(),
+        downloaderAuth: SettingsService.downloaderAuth,
     }
 })
