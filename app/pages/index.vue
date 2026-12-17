@@ -5,13 +5,15 @@
                 <h1 class="page-title">Dashboard</h1>
                 <p class="page-subtitle">{{ data?.status.name || 'Hytale server' }}</p>
             </div>
-            <ActionButtons :running="data?.status.running" @refresh="refresh" />
+            <ActionButtons :running="data?.status.running" @refresh="onAction" />
         </div>
 
         <Message v-if="data?.version.downloaderAuth === 'expired'" severity="warn" icon="pi pi-key">
             The Hytale account login has expired: version checks and updates are paused.
             <NuxtLink to="/settings" class="underline font-medium">Log in again from Settings</NuxtLink>.
         </Message>
+
+        <ServerProgress ref="progressRef" @done="refresh" />
 
         <HeaderInfo :data="data" />
 
@@ -33,6 +35,12 @@ onMounted(() => {
     timer = setInterval(() => refresh(), 5000)
 })
 onUnmounted(() => clearInterval(timer))
+
+const progressRef = ref<{ refresh: () => void } | null>(null)
+const onAction = () => {
+    refresh()
+    progressRef.value?.refresh()
+}
 
 const execute = async (command: string) => {
     const result = await $fetch<{ success: boolean, message: string }>('/api/server/execute', {

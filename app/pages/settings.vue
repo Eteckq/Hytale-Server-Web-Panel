@@ -50,6 +50,8 @@
                 :icon="updateAvailable ? 'pi pi-download' : 'pi pi-replay'" :severity="updateAvailable ? 'warn' : 'secondary'"
                 @click="confirmDeleteServer()" />
         </div>
+
+        <ServerProgress ref="progressRef" class="max-w-2xl" @done="refresh" />
     </div>
 </template>
 
@@ -99,8 +101,12 @@ const confirmDeleteServer = async () => {
         }
     })
 }
+const progressRef = ref<{ refresh: () => void } | null>(null)
+
 async function reinstallServer() {
+    progressRef.value?.refresh()
     const result = await $fetch('/api/settings/server', { method: "DELETE" })
+    progressRef.value?.refresh()
     toast.add({
         severity: 'info', summary: 'Success', detail: 'Server has been deleted. Hytale server has been started to download it again', life: 3000
     })

@@ -117,7 +117,9 @@ class DockerService extends EventEmitter {
 
     public async stop() {
         if (!await this.isRunning()) return { success: false, message: 'Container is not running' }
+        this.emit('stopping')
         await (await this.getHytaleContainer()).stop({ t: STOP_TIMEOUT_SECONDS })
+        this.emit('stopped')
         this.detach()
         this.currentLogStream?.destroy()
         this.currentLogStream = null
@@ -128,6 +130,7 @@ class DockerService extends EventEmitter {
     public async restart() {
         if (!await this.isRunning()) return { success: false, message: 'Container is not running' }
         this.detach()
+        this.emit('stopping')
         await (await this.getHytaleContainer()).restart({ t: STOP_TIMEOUT_SECONDS })
         await this.afterBoot()
         return { success: true, message: 'Container restarted' }
@@ -201,8 +204,12 @@ class DockerService extends EventEmitter {
         // A fresh stream replays the tail: start the history over to avoid duplicates
         this.logHistory = []
         this.historySize = 0
+        this.emit('log-reset')
 
-        stream.on('data', (chunk: Buffer) => this.addToHistory(chunk))
+        stream.on('data', (chunk: Buffer) => {
+            this.addToHistory(chunk)
+            this.emit('log', chunk)
+        })
         const reset = () => { if (this.currentLogStream === stream) this.currentLogStream = null }
         stream.on('error', reset)
         stream.on('end', reset)

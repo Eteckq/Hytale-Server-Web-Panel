@@ -3,6 +3,10 @@
 # Hytale Server - Entrypoint
 # Check/Download server files
 # ============================================================
+# "[STAGE] <name>" lines are read by the panel to show progress
+stage() { echo "[STAGE] $1"; }
+
+stage preparing
 echo "[INFO] Checking server files..."
 
 SERVER_JAR="/opt/hytale/server/HytaleServer.jar"
@@ -47,8 +51,10 @@ run_downloader() {
     while [ ! -f "$DOWNLOAD_PATH" ]; do
         ATTEMPT=$((ATTEMPT + 1))
         
+        stage downloading
         # Check if credentials exist
         if [ ! -f "$CREDENTIALS_FILE" ]; then
+            stage auth
             echo ""
             echo "╔══════════════════════════════════════════════════════════╗"
             echo "║  AUTHENTICATION REQUIRED                                 ║"
@@ -57,10 +63,11 @@ run_downloader() {
         fi
         
         
-        # Run the downloader: output goes to the console and is kept to detect auth errors
+        # Run the downloader: output goes to the console and is kept to detect auth errors.
+        # The progress bar redraws itself with \r, which Docker logs never flush: turn it into lines.
         DL_LOG=$(mktemp)
         ./hytale-downloader-linux-amd64 -patchline "$PATCHLINE" -download-path "$DOWNLOAD_PATH" -skip-update-check \
-            -credentials-path "$CREDENTIALS_FILE" 2>&1 | tee "$DL_LOG"
+            -credentials-path "$CREDENTIALS_FILE" 2>&1 | stdbuf -oL tr '\r' '\n' | tee "$DL_LOG"
         RESULT=${PIPESTATUS[0]}
 
         # Expired / revoked credentials: drop them so the next attempt asks for a new login
@@ -81,6 +88,7 @@ run_downloader() {
             fi
             if [ $ATTEMPT -ge $MAX_ATTEMPTS ]; then
                 echo "[ERROR] Download failed $ATTEMPT times, giving up."
+                stage error
                 return 1
             fi
             echo "[WARN] Download failed (attempt $ATTEMPT/$MAX_ATTEMPTS), retrying in 30 seconds..."
@@ -90,6 +98,7 @@ run_downloader() {
     
     # Extract the downloaded zip
     if [ -f "$DOWNLOAD_PATH" ]; then
+        stage extracting
         echo "[INFO] Extracting game files..."
         cd /opt/hytale/server
         
@@ -132,6 +141,7 @@ fi
 # Final check
 # ============================================================
 if [ ! -f "$SERVER_JAR" ] || [ ! -f "$ASSETS_FILE" ]; then
+    stage error
     echo "[ERROR] Server files still missing!"
     echo "[ERROR] Expected: $SERVER_JAR"
     echo "[ERROR] Expected: $ASSETS_FILE"
@@ -147,6 +157,7 @@ echo "[INFO] Server files verified!"
 # ============================================================
 # Start server
 # ============================================================
+stage starting
 echo "[INFO] Starting Hytale Server..."
 echo ""
 exec /opt/hytale/start-server.sh
