@@ -5,4 +5,21 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  html, body {
+    @apply bg-[#0b0f17] text-surface-100 antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+}
 
+@layer components {
+  .panel-card {
+    @apply rounded-xl border border-white/5 bg-[#121826] p-5 shadow-lg shadow-black/20;
+  }
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight text-surface-0;
+  }
+  .page-subtitle {
+    @apply text-sm text-surface-400 mt-1;
+  }
+}

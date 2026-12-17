@@ -1,41 +1,62 @@
 <template>
-    <div>
-        <Card>
-            <template #title>
-                Server version
-                <Message severity="success" v-if="isupToDate">
-                    <span>Up to date</span>
-                </Message>
-            </template>
-            <template #content>
-                <p>Patchline version: {{ data?.patchline }} <Badge
-                        v-tooltip.top="'Change the patchline by changing environment variable HYTALE_PATCHLINE and restarting the manager'">
-                        <i class="pi pi-info"></i>
-                    </Badge>
-                </p>
-                <p>Installed version: {{ data?.installedVersion }}</p>
+    <div class="flex flex-col gap-6">
+        <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-subtitle">Server version and updates</p>
+        </div>
+
+        <div class="panel-card flex flex-col gap-5 max-w-2xl">
+            <div class="flex items-center justify-between">
+                <h2 class="font-semibold text-surface-0">Server version</h2>
+                <Tag v-if="isupToDate" severity="success" icon="pi pi-check" value="Up to date" />
+                <Tag v-else-if="data?.lastVersion.version" severity="warn" icon="pi pi-arrow-circle-up" value="Update available" />
+            </div>
+
+            <div class="grid grid-cols-3 gap-4">
                 <div>
-                    Last version: {{ data?.lastVersion.version }}
-                    <Button :loading="refreshLastVersionReq.pending.value"
-                        v-tooltip.top="data?.lastVersion.timestamp ? `Last version checked at ${new Date(data?.lastVersion.timestamp).toLocaleString()}` : 'Last version not checked yet. Click to refresh.'"
-                        @click="refreshLastVersion()">
-                        <i class="pi pi-refresh"></i>
-                    </Button>
+                    <div class="setting-label">Installed</div>
+                    <div class="setting-value">{{ data?.installedVersion || '—' }}</div>
                 </div>
-            </template>
-            <template #footer>
-                <div class="flex gap-4 mt-1">
-
-                    <Button :loading="pending" :label="isupToDate ? 'Force update server' : 'Update server'"
-                        :severity="isupToDate ? 'info' : 'warn'" class="w-full" @click="confirmDeleteServer()" />
+                <div>
+                    <div class="setting-label">Latest</div>
+                    <div class="setting-value flex items-center gap-1">
+                        {{ data?.lastVersion.version || '—' }}
+                        <Button icon="pi pi-refresh" text rounded size="small" :loading="refreshLastVersionReq.pending.value"
+                            v-tooltip.top="data?.lastVersion.timestamp ? `Checked at ${new Date(data.lastVersion.timestamp).toLocaleString()}` : 'Not checked yet'"
+                            @click="refreshLastVersion()" />
+                    </div>
                 </div>
-            </template>
-        </Card>
+                <div>
+                    <div class="setting-label">Patchline</div>
+                    <div class="setting-value flex items-center gap-1">
+                        {{ data?.patchline }}
+                        <i class="pi pi-info-circle text-xs text-surface-500"
+                            v-tooltip.top="'Change the HYTALE_PATCHLINE environment variable and restart the manager'" />
+                    </div>
+                </div>
+            </div>
 
+            <p class="text-xs text-surface-500">
+                The latest version is checked automatically every few hours. Updating stops the server, re-downloads the
+                server files (worlds, mods and configs are kept) and starts it again.
+            </p>
 
-
+            <Button :loading="pending" :label="updateAvailable ? 'Update server' : 'Reinstall server'"
+                :icon="updateAvailable ? 'pi pi-download' : 'pi pi-replay'" :severity="updateAvailable ? 'warn' : 'secondary'"
+                @click="confirmDeleteServer()" />
+        </div>
     </div>
 </template>
+
+<style scoped>
+.setting-label {
+    @apply text-xs uppercase tracking-wider text-surface-500;
+}
+
+.setting-value {
+    @apply mt-1 text-lg font-semibold text-surface-0 font-mono;
+}
+</style>
 
 <script setup lang="ts">
 const toast = useToast()
@@ -47,8 +68,11 @@ onMounted(async () => {
     refresh()
 })
 
+const updateAvailable = computed(() => !!data.value?.lastVersion.version && !isupToDate.value)
+
 const isupToDate = computed(() => {
-    return data.value?.lastVersion.version == data.value?.installedVersion
+    const last = data.value?.lastVersion.version
+    return !!last && last == data.value?.installedVersion
 })
 
 

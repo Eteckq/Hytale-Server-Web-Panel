@@ -1,31 +1,23 @@
 <template>
-    <Card>
-        <template #title>
-            <div class="flex justify-between items-center">
-                <p>{{ backup.name }}
-                    <span class="text-sm text-gray-500">
-                        ({{ Math.round(backup.size / 1024 / 1024) }} Mb)
-                    </span>
-                </p>
-                <Button variant="text" v-tooltip.top="'Download backup'" icon="pi pi-download" severity="info" rounded
-                    aria-label="Download" @click="downloadBackup(backup.name)" />
-
-
+    <div class="panel-card flex items-center gap-4">
+        <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center bg-sky-500/10 text-sky-300">
+            <i class="pi pi-database" />
+        </div>
+        <div class="flex-1 min-w-0">
+            <div class="font-medium text-surface-0 truncate font-mono text-sm">{{ backup.name }}</div>
+            <div class="text-xs text-surface-500 mt-0.5">
+                {{ backup.date }} · {{ Math.max(1, Math.round(backup.size / 1024 / 1024)) }} MB
             </div>
-        </template>
-        <template #content>
-            <div class="flex justify-between gap-8 items-center">
-
-                <p class="text-gray-400">Backup from {{ backup.date }}</p>
-                <div class="flex gap-2">
-                    <Button variant="text" raised v-tooltip.top="'Delete backup'" icon="pi pi-trash" severity="warn"
-                        rounded aria-label="Delete" @click="confirmDeleteBackup(backup.name)" />
-                    <Button variant="text" raised v-tooltip.top="'Restore backup'" icon="pi pi-undo" severity="danger"
-                        rounded aria-label="Restore" @click="confirmRestoreBackup(backup.name)" />
-                </div>
-            </div>
-        </template>
-    </Card>
+        </div>
+        <div class="flex gap-1">
+            <Button v-tooltip.top="'Download'" icon="pi pi-download" severity="secondary" text rounded
+                @click="downloadBackup(backup.name)" />
+            <Button v-tooltip.top="'Restore'" icon="pi pi-undo" severity="warn" text rounded
+                @click="confirmRestoreBackup(backup.name)" />
+            <Button v-tooltip.top="'Delete'" icon="pi pi-trash" severity="danger" text rounded
+                @click="confirmDeleteBackup(backup.name)" />
+        </div>
+    </div>
     <Dialog v-model:visible="restoring" modal header="Restoring backup" :closable="false" :closeOnEscape="false">
         <div class="flex justify-center items-center overflow-hidden">
             <ProgressSpinner />
@@ -46,7 +38,7 @@ const props = defineProps<{
 const restoring = ref(false)
 
 const downloadBackup = async (backupName: string) => {
-    window.open(`/api/backups/download?backupName=${backupName}`, '_blank')
+    window.open(`/api/backups/download?backupName=${encodeURIComponent(backupName)}`, '_blank')
 }
 
 const confirmDeleteBackup = async (backupName: string) => {

@@ -1,14 +1,22 @@
 import dockerService from '../services/DockerService'
+import settingsService from '../services/SettingsService'
 
-const handler = defineEventHandler(async (event) => {
+const handler = defineEventHandler(async () => {
+    const [status, stats, installedVersion] = await Promise.all([
+        dockerService.getStatus(),
+        dockerService.getStats(),
+        settingsService.installedVersion(),
+    ])
+    const latestVersion = settingsService.getCachedLastVersion().version
     return {
-        status: await dockerService.getStatus(),
-        stats: await dockerService.getStats(),
-        server: {
-            version: '1.0.0',
-            players: 10,
-            maxPlayers: 100,
-        }
+        status,
+        stats,
+        version: {
+            installed: installedVersion,
+            latest: latestVersion,
+            updateAvailable: !!latestVersion && !!installedVersion && latestVersion !== installedVersion,
+            patchline: settingsService.getPatchline(),
+        },
     }
 })
 

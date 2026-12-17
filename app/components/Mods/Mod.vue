@@ -1,47 +1,62 @@
 <template>
-    <div class="p-4 rounded bg-gray-800 flex items-center justify-between">
-        <p>{{ mod.name }} <span class="text-green-700">{{ mod.version }}</span></p>
-        <div class="flex items-center gap-2">
-            <span class="text-gray-300">{{ mod.file }}</span>
-            <span class="text-gray-500 mx-4">{{ mod.directoryConfig }}</span>
-            <!-- <i class="pi pi-times w-6 h-6" /> -->
-            <Button v-if="mod.directoryConfig" v-tooltip.left="'Edit configuration'" icon="pi pi-cog"
-                class="cursor-pointer w-6 h-6" @click="visible = true" />
-            <ToggleSwitch v-tooltip.left="mod.enabled == true ? 'Disable' : 'Enable'" :modelValue="mod.enabled"
-                @click="toggleMod()" />
+    <div class="panel-card !py-3 flex items-center gap-4 transition-opacity" :class="{ 'opacity-60': !mod.enabled }">
+        <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center"
+            :class="mod.enabled ? 'bg-sky-500/10 text-sky-300' : 'bg-white/5 text-surface-500'">
+            <i class="pi pi-box" />
+        </div>
+        <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+                <span class="font-medium text-surface-0 truncate">{{ mod.name }}</span>
+                <Tag v-if="mod.version" :value="mod.version" severity="secondary" class="!text-xs" />
+            </div>
+            <div class="text-xs text-surface-500 truncate font-mono">{{ mod.file }}</div>
+        </div>
+        <div class="flex items-center gap-1">
+            <Button v-if="mod.directoryConfig" v-tooltip.top="'Edit configuration'" icon="pi pi-cog" severity="secondary"
+                text rounded @click="visible = true" />
+            <Button v-tooltip.top="'Delete'" icon="pi pi-trash" severity="danger" text rounded @click="confirmDelete()" />
+            <ToggleSwitch v-tooltip.top="mod.enabled ? 'Disable' : 'Enable'" :modelValue="mod.enabled" class="ml-2"
+                @update:modelValue="toggleMod()" />
         </div>
     </div>
 
-    <Dialog v-model:visible="visible" modal header="Edit Mod" :style="{ width: '80%', height: '80%' }">
-        <FileTree :initialPath="`/mods/${props.mod.directoryConfig}`" />
+    <Dialog v-model:visible="visible" modal :header="`${mod.name} configuration`" :style="{ width: '80%', height: '80%' }">
+        <FileTree :initialPath="`/mods/${mod.directoryConfig}`" />
     </Dialog>
-
 </template>
 
 <script setup lang="ts">
-import type { Mod } from '~/pages/mods.vue';
-
-
-
+import type { Mod } from '~/pages/mods.vue'
 
 const props = defineProps<{
     mod: Mod
 }>()
 
-const visible = ref(false)
-
 const emit = defineEmits<{
     (e: 'refresh'): void
 }>()
 
+const visible = ref(false)
+const confirm = useConfirm()
+const toast = useToast()
+
 const toggleMod = async () => {
-    await $fetch(`/api/mods/toggle`, {
-        method: "PATCH",
-        body: JSON.stringify({
-            modFile: props.mod.file
-        }),
-    })
+    await $fetch('/api/mods/toggle', { method: 'PATCH', body: { modFile: props.mod.file } })
     emit('refresh')
 }
 
+const confirmDelete = () => {
+    confirm.require({
+        message: `Delete ${props.mod.file}? Its configuration folder is kept. Restart the server to apply.`,
+        header: 'Delete mod',
+        icon: 'pi pi-exclamation-triangle',
+        rejectProps: { label: 'Cancel', severity: 'secondary', outlined: true },
+        acceptProps: { label: 'Delete', severity: 'danger' },
+        accept: async () => {
+            await $fetch('/api/mods/mod', { method: 'DELETE', body: { modFile: props.mod.file } })
+            toast.add({ severity: 'success', summary: 'Mod deleted', detail: props.mod.file, life: 3000 })
+            emit('refresh')
+        },
+    })
+}
 </script>

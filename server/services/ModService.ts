@@ -1,96 +1,72 @@
-// File to scan mod in mod directory
-
 import fs from 'fs-extra'
 import path from 'path'
 import { extractModName, extractModVersion } from '../utils/modNameExtractor'
 import { sanitizeFilename } from '../utils/sanitize'
 
+const isModFile = (file: string) => /\.(jar|zip)$/i.test(file)
 
 class ModService {
 
-    private modFolder: string = path.join(process.env.DATA_PATH || '/opt/hytale/data', 'mods')
-    private disabledModFolder: string = path.join(process.env.DATA_PATH || '/opt/hytale/data', 'mods_disabled')
+    private dataPath = process.env.DATA_PATH || '/opt/hytale/data'
+    private modFolder = path.join(this.dataPath, 'mods')
+    private disabledModFolder = path.join(this.dataPath, 'mods_disabled')
 
-    constructor() {
-
+    private async readDir(dir: string) {
+        return fs.readdir(dir, { withFileTypes: true }).catch(() => [] as fs.Dirent[])
     }
 
-    private async readModFolder(): Promise<string[]> {
-        if (!await fs.pathExists(this.modFolder)) {
-            return []
-        }
-        return await fs.readdir(this.modFolder)
-    }
+    /** Lists mod archives (enabled and disabled) with their config folder, if any */
+    public async scanOnlyModFiles() {
+        const [enabled, disabled] = await Promise.all([
+            this.readDir(this.modFolder),
+            this.readDir(this.disabledModFolder),
+        ])
+        // Config folders live next to the archives in mods/
+        const configFolders = enabled.filter(entry => entry.isDirectory()).map(entry => entry.name)
 
-    private async readDisabledModFolder(): Promise<string[]> {
-        if (!await fs.pathExists(this.disabledModFolder)) {
-            return []
-        }
-        return await fs.readdir(this.disabledModFolder)
-    }
-
-
-    public async getFolderConfigFromModname(modName: string) {
-        const modFolders = await fs.readdir(this.modFolder)
-        for (const folder of modFolders.filter(folder => fs.statSync(path.join(this.modFolder, folder)).isDirectory())) {
-            if (folder.toLowerCase().includes(modName.toLowerCase())) {
-                return folder
+        const toMod = (file: string, isEnabled: boolean) => {
+            const name = extractModName(file)
+            const lowerName = name.toLowerCase()
+            return {
+                file,
+                name,
+                version: extractModVersion(file),
+                directoryConfig: configFolders.find(folder => folder.toLowerCase().includes(lowerName)),
+                enabled: isEnabled,
             }
         }
+
+        return [
+            ...enabled.filter(e => e.isFile() && isModFile(e.name)).map(e => toMod(e.name, true)),
+            ...disabled.filter(e => e.isFile() && isModFile(e.name)).map(e => toMod(e.name, false)),
+        ].sort((a, b) => a.name.localeCompare(b.name))
     }
 
-
+    /** Moves a mod between mods/ and mods_disabled/, returns the new enabled state */
     public async toggleMod(file: string) {
-
         file = sanitizeFilename(file)
+        const enabledPath = path.join(this.modFolder, file)
+        const disabledPath = path.join(this.disabledModFolder, file)
 
-        // Move mod in a folder mod_disabled
-        if (!await fs.pathExists(this.disabledModFolder)) {
-            await fs.mkdir(this.disabledModFolder)
-        }
-
-        // if file existes in mod_disabled, move it to mod. Else, if exists in mod move it to mod_disabled
-        if (await fs.pathExists(path.join(this.disabledModFolder, file))) {
-            await fs.move(path.join(this.disabledModFolder, file), path.join(this.modFolder, file))
+        if (await fs.pathExists(disabledPath)) {
+            await fs.move(disabledPath, enabledPath, { overwrite: true })
             return true
         }
-        if (await fs.pathExists(path.join(this.modFolder, file))) {
-            await fs.move(path.join(this.modFolder, file), path.join(this.disabledModFolder, file))
+        if (await fs.pathExists(enabledPath)) {
+            await fs.move(enabledPath, disabledPath, { overwrite: true })
             return false
         }
-        throw new Error('Mod not found')
+        throw createError({ statusCode: 404, statusMessage: 'Mod not found' })
     }
 
-    public async scanOnlyModFiles() {
-        const modContent = await this.readModFolder()
-        const disabledModContent = await this.readDisabledModFolder()
-        const mods = []
-        for (const file of [...modContent, ...disabledModContent]) {
-            if (file.endsWith('.zip') || file.endsWith('.jar')) {
-                const name = extractModName(file)
-                const version = extractModVersion(file)
-                mods.push({
-                    file: file,
-                    name,
-                    version,
-                    directoryConfig: await this.getFolderConfigFromModname(name),
-                    enabled: !disabledModContent.includes(file)
-                })
-            }
-        }
-        return mods
-    }
-
-    public async writeFileInModDirectory(file: Buffer, filename: string) {
-        filename = sanitizeFilename(filename)
-
-        if (!await fs.pathExists(this.modFolder)) {
-            await fs.mkdir(this.modFolder)
-        }
-
-        await fs.writeFile(path.join(this.modFolder, filename), file)
+    public async deleteMod(file: string) {
+        file = sanitizeFilename(file)
+        const targets = [path.join(this.modFolder, file), path.join(this.disabledModFolder, file)]
+        const existing = (await Promise.all(targets.map(async t => (await fs.pathExists(t)) ? t : null)))
+            .filter((t): t is string => t !== null)
+        if (!existing.length) throw createError({ statusCode: 404, statusMessage: 'Mod not found' })
+        await Promise.all(existing.map(t => fs.remove(t)))
     }
 }
-
 
 export default new ModService()

@@ -1,38 +1,37 @@
-import path from "path";
+import path from 'path'
 import fs from 'fs-extra'
+import { execFile } from 'child_process'
+import util from 'util'
 
-import { exec } from 'child_process'
-import util from "util"
-
-const execPromise = util.promisify(exec);
-
+const execFilePromise = util.promisify(execFile)
 
 class SettingsService {
 
     downloaderPath = process.env.DOWNLOADER_PATH || '/opt/hytale/downloader'
     downloaderBin = path.join(this.downloaderPath, 'hytale-downloader-linux-amd64')
-
-    serverPath = path.join(process.env.SERVER_PATH || '/opt/hytale/server')
+    credentialsPath = path.join(this.downloaderPath, '.hytale-downloader-credentials.json')
+    serverPath = process.env.SERVER_PATH || '/opt/hytale/server'
 
     cachedLastVersion = {
         version: null as string | null,
-        timestamp: null as number | null
+        timestamp: null as number | null,
     }
 
-    constructor() {
-        // this.refreshCachedLastVersion()
-    }
+    private pendingRefresh: Promise<{ version: string | null, timestamp: number | null }> | null = null
 
-    async refreshCachedLastVersion() {
-        try {
-            this.cachedLastVersion.version = await this.getLastVersion()
-            this.cachedLastVersion.timestamp = Date.now()
-        } catch (error) {
-            console.error('Error refreshing cached last version:', error);
-            this.cachedLastVersion.version = null
-            this.cachedLastVersion.timestamp = null
-        }
-        return this.cachedLastVersion
+    /** Concurrent callers share the same downloader run */
+    refreshCachedLastVersion() {
+        this.pendingRefresh ??= (async () => {
+            try {
+                const version = await this.getLastVersion()
+                // Keep the previous value if the check failed (network, auth...)
+                if (version) this.cachedLastVersion = { version, timestamp: Date.now() }
+            } finally {
+                this.pendingRefresh = null
+            }
+            return this.cachedLastVersion
+        })()
+        return this.pendingRefresh
     }
 
     public getCachedLastVersion() {
@@ -40,60 +39,43 @@ class SettingsService {
     }
 
     async installedVersion() {
-        const versionPath = path.join(this.serverPath, '.hytale-version')
-        if (!await fs.pathExists(versionPath)) {
-            return null
-        }
-        const content = await fs.readFile(versionPath, 'utf8')
-        return content.trim()
+        const content = await fs.readFile(path.join(this.serverPath, '.hytale-version'), 'utf8').catch(() => null)
+        return content?.trim() || null
     }
-
 
     async deleteServer() {
-        await fs.remove(path.join(this.serverPath, "Assets.zip"))
-        await fs.remove(path.join(this.serverPath, "HytaleServer.aot"))
-        await fs.remove(path.join(this.serverPath, "HytaleServer.jar"))
+        await Promise.all(['Assets.zip', 'HytaleServer.aot', 'HytaleServer.jar']
+            .map(file => fs.remove(path.join(this.serverPath, file))))
     }
 
-    async getLastVersion() {
+    async getLastVersion(): Promise<string | null> {
+        if (!await fs.pathExists(this.downloaderBin)) {
+            console.error('Downloader binary not found')
+            return null
+        }
+        if (!await fs.pathExists(this.credentialsPath)) {
+            console.error('Credentials file not found')
+            return null
+        }
         try {
-
-            const downloaderBin = await this.getDownloaderBin()
-            const patchline = this.getPatchline()
-            const credentialsPath = path.join(this.downloaderPath, '.hytale-downloader-credentials.json')
-
-            if (!await fs.pathExists(credentialsPath)) {
-                console.error('Credentials file not found');
-                return null
-            }
-
-            const { stdout, stderr } = await execPromise(`${downloaderBin} -print-version -patchline ${patchline} -skip-update-check -credentials-path ${credentialsPath}`);
-            if (stderr) console.error('stderr:', stderr);
-
-            return stdout.trim()
+            const { stdout, stderr } = await execFilePromise(this.downloaderBin, [
+                '-print-version',
+                '-patchline', this.getPatchline(),
+                '-skip-update-check',
+                '-credentials-path', this.credentialsPath,
+            ], { timeout: 60_000 })
+            if (stderr) console.error('stderr:', stderr)
+            // The version is the last non-empty line
+            return stdout.trim().split(/\r?\n/).pop()?.trim() || null
         } catch (error) {
-            console.error('Error getting last version:', error);
+            console.error('Error getting last version:', error)
             return null
         }
     }
 
     public getPatchline() {
-        const patchline = process.env.HYTALE_PATCHLINE || 'release'
-        return patchline
+        return process.env.HYTALE_PATCHLINE || 'release'
     }
-
-    async getDownloaderBin() {
-        if (!await fs.pathExists(this.downloaderBin)) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: 'Downloader binary not found'
-            })
-        }
-
-        return this.downloaderBin
-    }
-
-
 }
 
 export default new SettingsService()

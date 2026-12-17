@@ -11,18 +11,31 @@ DOWNLOADER_DIR="/opt/hytale/downloader"
 CREDENTIALS_FILE="${DOWNLOADER_DIR}/.hytale-downloader-credentials.json"
 
 
+# Always fetch the latest official downloader (an outdated one stops working)
+update_downloader() {
+    DOWNLOADER_BIN="${DOWNLOADER_DIR}/hytale-downloader-linux-amd64"
+    TMP_DIR=$(mktemp -d)
+    echo "[INFO] Updating Hytale Downloader from official source..."
+    if wget -q -O "$TMP_DIR/dl.zip" "https://downloader.hytale.com/hytale-downloader.zip" \
+        && unzip -o -q "$TMP_DIR/dl.zip" hytale-downloader-linux-amd64 -d "$TMP_DIR" \
+        && [ -s "$TMP_DIR/hytale-downloader-linux-amd64" ]; then
+        mv -f "$TMP_DIR/hytale-downloader-linux-amd64" "$DOWNLOADER_BIN"
+        chmod +x "$DOWNLOADER_BIN"
+        echo "[INFO] Downloader is up to date."
+    elif [ -f "$DOWNLOADER_BIN" ]; then
+        echo "[WARN] Could not update the downloader, using the existing one."
+    else
+        echo "[ERROR] Could not download the Hytale Downloader."
+    fi
+    rm -rf "$TMP_DIR"
+}
+
 # Function to run Hytale Downloader
 run_downloader() {
     # Download the downloader tool
     DOWNLOADER_BIN="${DOWNLOADER_DIR}/hytale-downloader-linux-amd64"
 
-    if [ ! -f "$DOWNLOADER_BIN" ]; then
-        echo "[INFO] Downloading Hytale Downloader from official source..."
-        cd "$DOWNLOADER_DIR"
-        wget -q --show-progress -O hytale-downloader.zip "https://downloader.hytale.com/hytale-downloader.zip"
-        unzip -o hytale-downloader.zip >/dev/null
-        rm -f hytale-downloader.zip
-    fi
+    DOWNLOADER_BIN="${DOWNLOADER_DIR}/hytale-downloader-linux-amd64"
 
     cd "$DOWNLOADER_DIR"
     PATCHLINE=${HYTALE_PATCHLINE:-release}
@@ -55,18 +68,16 @@ run_downloader() {
             echo "[INFO] Download successful!"
             break
         else
-            echo "[INFO] Download failed! Waiting for manual intervention..."
-            # Wait forever instead of crashing
-            while true; do
-                if [ -f "$SERVER_JAR" ] && [ -f "$ASSETS_FILE" ]; then
-                    echo "[INFO] Files detected! Continuing..."
-                    return 0
-                fi
-                sleep 10
-            done
-            
-            echo "[INFO] Waiting 10 seconds before retry..."
-            sleep 10
+            if [ -f "$SERVER_JAR" ] && [ -f "$ASSETS_FILE" ]; then
+                echo "[INFO] Files detected! Continuing..."
+                return 0
+            fi
+            if [ $ATTEMPT -ge $MAX_ATTEMPTS ]; then
+                echo "[ERROR] Download failed $ATTEMPT times, giving up."
+                return 1
+            fi
+            echo "[WARN] Download failed (attempt $ATTEMPT/$MAX_ATTEMPTS), retrying in 30 seconds..."
+            sleep 30
         fi
     done
     
@@ -79,8 +90,7 @@ run_downloader() {
         
         # Move files to correct locations
         if [ -d "Server" ]; then
-            mv Server/* . 2>/dev/null || true
-            rm -rf Server
+            cp -a Server/. . && rm -rf Server
         fi
         
         rm -f game.zip
@@ -97,6 +107,9 @@ run_downloader() {
 
     return 0
 }
+
+# Refresh the downloader on every start (also used by the panel for version checks)
+update_downloader
 
 # Check if files exist
 if [ -f "$SERVER_JAR" ] && [ -f "$ASSETS_FILE" ]; then

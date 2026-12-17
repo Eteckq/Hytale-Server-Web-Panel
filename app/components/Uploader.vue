@@ -1,6 +1,6 @@
 <template>
     <div>
-        <FileUpload :auto="true" mode="basic" :chooseLabel="chooseLabel" :multiple="multiple" @select="onFileSelect" name="file"
+        <FileUpload :auto="true" mode="basic" :chooseLabel="chooseLabel" chooseIcon="pi pi-upload" :multiple="multiple" @select="onFileSelect" name="file"
             customUpload :accept="accept" >
         </FileUpload>
 
@@ -54,6 +54,10 @@ const onFileSelect = async (event: FileUploadSelectEvent) => {
         if (xhr.readyState === 4) {
             progress.value = 0;
             showModal.value = false
+            const ok = xhr.status >= 200 && xhr.status < 300 && !xhr.responseText.includes('"success":false')
+            toast.add(ok
+                ? { severity: 'success', summary: 'Upload complete', detail: `${event.files.length} file(s) uploaded`, life: 3000 }
+                : { severity: 'error', summary: 'Upload failed', detail: xhr.statusText || 'Unknown error', life: 5000 })
             emit('upload')
         }
     };

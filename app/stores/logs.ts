@@ -39,6 +39,7 @@ export const useLogsStore = defineStore('logsStore', {
 
             if (value) {
               this.history.push(value)
+              if (this.history.length > 2000) this.history.splice(0, this.history.length - 2000)
               this.eventTarget!.dispatchEvent(new CustomEvent('data', { detail: value }))
             }
           }

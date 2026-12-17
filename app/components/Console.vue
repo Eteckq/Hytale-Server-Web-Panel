@@ -1,13 +1,23 @@
 <template>
-    <Message class="mb-4 p-2" v-if="actionRequired" severity="warn">
-        {{ actionRequired.message }}:
-        <a v-if="actionRequired.type === 'authorization'" class="ml-8 bg-green-600 text-white rounded px-4 py-2" :href="actionRequired.url" target="_blank">
-            Authorize device <span class="italic">{{ actionRequired.code }}</span>
-        </a>
-        <Button v-else :label="actionRequired.command" @click="emit('executeCommand', actionRequired.command)" />
+    <Message v-if="actionRequired" severity="warn" class="mb-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <i class="pi pi-exclamation-triangle" />
+            <span class="flex-1">{{ actionRequired.message }}</span>
+            <a v-if="actionRequired.type === 'authorization'" :href="actionRequired.url" target="_blank" rel="noopener">
+                <Button size="small" icon="pi pi-external-link" :label="`Authorize device · ${actionRequired.code}`" />
+            </a>
+            <Button v-else size="small" icon="pi pi-play" :label="actionRequired.command"
+                @click="emit('executeCommand', actionRequired.command)" />
+        </div>
     </Message>
-    <section class="w-full bg-gray-900 p-4 rounded border">
-        <div ref="terminalRef" class=""></div>
+    <section class="panel-card overflow-hidden p-0">
+        <div class="flex items-center gap-2 px-4 py-2 border-b border-white/5 text-xs text-surface-400">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500/70" />
+            <span class="w-2.5 h-2.5 rounded-full bg-yellow-500/70" />
+            <span class="w-2.5 h-2.5 rounded-full bg-green-500/70" />
+            <span class="ml-2 font-mono">server console</span>
+        </div>
+        <div ref="terminalRef" class="p-3 h-[55vh]"></div>
     </section>
 </template>
 
@@ -39,6 +49,7 @@ const actionRequired = ref<ActionRequired | null>(null)
 const terminalRef = ref<HTMLElement | null>(null)
 let terminal: Terminal | null = null
 let fitAddon: FitAddon | null = null
+let detachListeners: (() => void) | null = null
 
 // Fit on resize
 const handleResize = () => {
@@ -128,14 +139,16 @@ onMounted(async () => {
     fitAddon = new FitAddon();
     terminal = new Terminal({
         theme: {
-            background: '#111827',
+            background: '#0b0f17',
+            foreground: '#d4d4d8',
         },
+        scrollback: 5000,
         cursorBlink: false,
         allowTransparency: true,
         disableStdin: true,
 
-        fontSize: 14,
-        fontFamily: 'Monaco, Menlo, "Ubuntu Mono", monospace',
+        fontSize: 13,
+        fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, monospace',
     })
     terminal.loadAddon(fitAddon);
 
@@ -156,30 +169,26 @@ onMounted(async () => {
         // Setup stream with events
         const eventTarget = await logsStore.getOrCreateEventTarget()
 
-        // Listen to data events
-        eventTarget.addEventListener('data', ((e: CustomEvent<string>) => {
-            const chunk = e.detail
-            if (terminal && chunk) {
-                terminal.write(chunk)
-                analyseLogToCheckIfActionRequired(chunk)
+        const onData = ((e: CustomEvent<string>) => {
+            if (terminal && e.detail) {
+                terminal.write(e.detail)
+                analyseLogToCheckIfActionRequired(e.detail)
             }
-        }) as EventListener)
+        }) as EventListener
+        const onEnd = () => terminal?.writeln('\r\n\x1b[33mLog stream ended\x1b[0m')
+        const onError = ((e: CustomEvent<string>) => {
+            console.error('Log stream error:', e.detail)
+            terminal?.writeln(`\r\n\x1b[31mError: ${e.detail}\x1b[0m`)
+        }) as EventListener
 
-        // Listen to end events
-        eventTarget.addEventListener('end', () => {
-            if (terminal) {
-                terminal.writeln('\r\n\x1b[33mLog stream ended\x1b[0m')
-            }
-        })
-
-        // Listen to error events
-        eventTarget.addEventListener('error', ((e: CustomEvent<string>) => {
-            const error = e.detail
-            console.error('Log stream error:', error)
-            if (terminal) {
-                terminal.writeln(`\r\n\x1b[31mError: ${error}\x1b[0m`)
-            }
-        }) as EventListener)
+        eventTarget.addEventListener('data', onData)
+        eventTarget.addEventListener('end', onEnd)
+        eventTarget.addEventListener('error', onError)
+        detachListeners = () => {
+            eventTarget.removeEventListener('data', onData)
+            eventTarget.removeEventListener('end', onEnd)
+            eventTarget.removeEventListener('error', onError)
+        }
 
     } catch (error) {
         console.error('Error setting up log stream:', error)
@@ -190,6 +199,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+    detachListeners?.()
     if (terminal) {
         terminal.dispose()
     }
