@@ -199,12 +199,17 @@ class DockerService extends EventEmitter {
         if (this.currentLogStream && !this.currentLogStream.destroyed) return this.currentLogStream
 
         const container = await this.getHytaleContainer()
-        const stream = await container.logs({ follow: true, tail: 1000, stdout: true, stderr: true }) as Readable
+        // Only the current run: logs of a previous run (e.g. its "Server Booted") would mislead the progress
+        const runStartedAt = Date.parse((await this.inspect(true)).State.StartedAt) || 0
+        const stream = await container.logs({
+            follow: true, tail: 1000, stdout: true, stderr: true,
+            since: Math.floor(runStartedAt / 1000),
+        }) as Readable
 
         // A fresh stream replays the tail: start the history over to avoid duplicates
         this.logHistory = []
         this.historySize = 0
-        this.emit('log-reset')
+        this.emit('log-reset', runStartedAt)
 
         stream.on('data', (chunk: Buffer) => {
             this.addToHistory(chunk)

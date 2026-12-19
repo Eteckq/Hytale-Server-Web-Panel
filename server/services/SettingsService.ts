@@ -51,6 +51,18 @@ class SettingsService {
             .map(file => fs.remove(path.join(this.serverPath, file))))
     }
 
+    /**
+     * Deletes the world (universe/: maps, players, memories) so the server generates a new one.
+     * Mods and the server login are kept; config files only when asked.
+     */
+    async resetWorld({ resetConfig = false } = {}) {
+        const dataPath = process.env.DATA_PATH || '/opt/hytale/data'
+        const targets = ['universe']
+        if (resetConfig) targets.push('config.json', 'permissions.json', 'whitelist.json', 'bans.json')
+        await Promise.all(targets.map(target => fs.remove(path.join(dataPath, target))))
+        return targets
+    }
+
     async getLastVersion(): Promise<string | null> {
         if (!await fs.pathExists(this.downloaderBin)) {
             console.error('Downloader binary not found')

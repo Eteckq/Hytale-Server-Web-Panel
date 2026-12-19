@@ -44,6 +44,7 @@ class BackupService {
         const zip = new AdmZip()
         zip.addLocalFolder(path.join(process.env.DATA_PATH || '/opt/hytale/data'))
         zip.writeZip(backupPath)
+        return backupName
     }
 
     async deleteBackup(backupName: string) {

@@ -52,6 +52,44 @@
         </div>
 
         <ServerProgress ref="progressRef" class="max-w-2xl" @done="refresh" />
+
+        <div class="panel-card !border-red-500/30 flex flex-col gap-4 max-w-2xl">
+            <div>
+                <h2 class="font-semibold text-red-300 flex items-center gap-2"><i class="pi pi-exclamation-triangle" /> Danger zone</h2>
+                <p class="text-sm text-surface-400 mt-1">
+                    Reset the world to start over on a fresh map. The world, players' progress and inventories are
+                    deleted. Mods and the server login are kept.
+                </p>
+            </div>
+            <div class="flex flex-col gap-2 text-sm">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <Checkbox v-model="resetOptions.backup" binary />
+                    Create a backup first <span class="text-surface-500">(recommended)</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <Checkbox v-model="resetOptions.resetConfig" binary />
+                    Also reset config, permissions, whitelist and bans
+                </label>
+            </div>
+            <Button label="Reset world" icon="pi pi-trash" severity="danger" outlined class="self-start"
+                :loading="resetting" @click="resetDialog = true" />
+        </div>
+
+        <Dialog v-model:visible="resetDialog" modal header="Reset the world" :style="{ width: '28rem' }">
+            <div class="flex flex-col gap-3 text-sm">
+                <p>
+                    The server will stop, the world will be deleted and a new one will be generated on the next start.
+                    <b v-if="!resetOptions.backup" class="text-red-300">No backup will be made: this cannot be undone.</b>
+                </p>
+                <p>Type <code class="text-red-300">reset</code> to confirm.</p>
+                <InputText v-model="resetConfirmText" autofocus placeholder="reset" @keyup.enter="resetWorld()" />
+            </div>
+            <template #footer>
+                <Button label="Cancel" severity="secondary" outlined @click="resetDialog = false" />
+                <Button label="Reset world" icon="pi pi-trash" severity="danger"
+                    :disabled="resetConfirmText.trim().toLowerCase() !== 'reset'" @click="resetWorld()" />
+            </template>
+        </Dialog>
     </div>
 </template>
 
@@ -110,6 +148,32 @@ async function reinstallServer() {
     toast.add({
         severity: 'info', summary: 'Success', detail: 'Server has been deleted. Hytale server has been started to download it again', life: 3000
     })
+}
+
+const resetOptions = reactive({ backup: true, resetConfig: false })
+const resetDialog = ref(false)
+const resetConfirmText = ref('')
+const resetting = ref(false)
+
+async function resetWorld() {
+    if (resetConfirmText.value.trim().toLowerCase() !== 'reset') return
+    resetDialog.value = false
+    resetConfirmText.value = ''
+    resetting.value = true
+    progressRef.value?.refresh()
+    try {
+        const result = await $fetch<{ backupName: string | null }>('/api/settings/world', { method: 'DELETE', body: resetOptions })
+        toast.add({
+            severity: 'success', summary: 'World reset',
+            detail: result.backupName ? `Backup saved as ${result.backupName}. A new world is being generated.` : 'A new world is being generated.',
+            life: 6000,
+        })
+    } catch {
+        toast.add({ severity: 'error', summary: 'Reset failed', detail: 'Check the console for details', life: 6000 })
+    } finally {
+        resetting.value = false
+        progressRef.value?.refresh()
+    }
 }
 
 const refreshLastVersion = async () => {

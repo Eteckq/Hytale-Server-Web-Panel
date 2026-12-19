@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Progress, Stage } from '~~/server/services/ProgressService'
+import type { Flow, Progress, Stage } from '~~/server/services/ProgressService'
 
 const emit = defineEmits<{
     (e: 'done'): void
@@ -54,7 +54,12 @@ const props = withDefaults(defineProps<{
     alwaysVisible?: boolean
 }>(), { alwaysVisible: false })
 
-const steps = ['Stop', 'Download', 'Extract', 'Start', 'Online']
+const FLOW_STEPS: Record<Flow, string[]> = {
+    install: ['Stop', 'Download', 'Extract', 'Start', 'Online'],
+    reset: ['Stop', 'Backup', 'Reset', 'Start', 'Online'],
+}
+// Step index of each stage in a world reset (other stages keep their install index)
+const RESET_STEP: Partial<Record<Stage, number>> = { backup: 1, resetting: 2, preparing: 3, starting: 3 }
 const STAGE_INFO: Record<Stage, { title: string, hint: string, icon: string, step: number }> = {
     offline: { title: 'Server offline', hint: 'Start the server to bring it online', icon: 'pi pi-power-off text-surface-400', step: 0 },
     stopping: { title: 'Stopping the server', hint: 'Saving the world and shutting down…', icon: 'pi pi-spin pi-spinner text-sky-300', step: 0 },
@@ -65,20 +70,29 @@ const STAGE_INFO: Record<Stage, { title: string, hint: string, icon: string, ste
     starting: { title: 'Starting the server', hint: 'Loading assets and worlds…', icon: 'pi pi-spin pi-spinner text-sky-300', step: 3 },
     online: { title: 'Server online', hint: 'Everything is up and running', icon: 'pi pi-check-circle text-emerald-400', step: 5 },
     error: { title: 'Something went wrong', hint: 'Check the console for details', icon: 'pi pi-times-circle text-red-400', step: -1 },
+    backup: { title: 'Creating a backup', hint: 'Saving the current world before deleting it…', icon: 'pi pi-spin pi-spinner text-sky-300', step: 1 },
+    resetting: { title: 'Resetting the world', hint: 'Deleting the current world…', icon: 'pi pi-spin pi-spinner text-sky-300', step: 2 },
 }
-const ACTIVE = new Set<Stage>(['stopping', 'preparing', 'auth', 'downloading', 'extracting', 'starting', 'error'])
+const ACTIVE = new Set<Stage>(['stopping', 'backup', 'resetting', 'preparing', 'auth', 'downloading', 'extracting', 'starting', 'error'])
 
 const progress = ref<Progress | null>(null)
 const lastActiveAt = ref(0)
 
 const active = computed(() => !!progress.value && ACTIVE.has(progress.value.stage))
 const current = computed(() => STAGE_INFO[progress.value?.stage ?? 'offline'])
-const currentStep = computed(() => current.value.step)
+const flow = computed<Flow>(() => progress.value?.flow ?? 'install')
+const steps = computed(() => FLOW_STEPS[flow.value])
+const currentStep = computed(() => {
+    const stage = progress.value?.stage ?? 'offline'
+    return (flow.value === 'reset' ? RESET_STEP[stage] : undefined) ?? current.value.step
+})
 // Show while something happens, and a few seconds after it finished
 const visible = computed(() => props.alwaysVisible || active.value || Date.now() - lastActiveAt.value < 8000)
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
+/** Poll fast for a while after an action, before the server reports anything */
+let fastUntil = 0
 
 const poll = async () => {
     try {
@@ -88,13 +102,14 @@ const poll = async () => {
         if (active.value) lastActiveAt.value = Date.now()
         if (wasActive && next.stage === 'online') emit('done')
     } catch { /* keep the last state */ }
-    if (!stopped) timer = setTimeout(poll, active.value ? 1000 : 4000)
+    if (!stopped) timer = setTimeout(poll, active.value || Date.now() < fastUntil ? 1000 : 4000)
 }
 
 /** Call after triggering an action to switch to fast polling right away */
 const refresh = () => {
     clearTimeout(timer)
     lastActiveAt.value = Date.now()
+    fastUntil = Date.now() + 15_000
     poll()
 }
 defineExpose({ refresh })
