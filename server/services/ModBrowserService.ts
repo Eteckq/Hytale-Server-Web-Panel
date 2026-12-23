@@ -18,6 +18,22 @@ export interface InstallResult {
     warnings: string[]
 }
 
+export interface ModUpdate {
+    file: string
+    provider: string
+    projectId: string
+    versionId: string
+    version: string
+    /** false when the new version is not listed for the installed server */
+    compatible: boolean
+}
+
+export interface UpdateCheck {
+    updates: ModUpdate[]
+    /** Mods whose provider could not be reached */
+    failed: { title: string, reason: string }[]
+}
+
 class ModBrowserService {
 
     private queue: Promise<unknown> = Promise.resolve()
@@ -50,6 +66,44 @@ class ModBrowserService {
                 .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
                 .map(v => ({ ...v, compatible: !!serverVersion && v.gameVersions.includes(serverVersion) })),
         }
+    }
+
+    /** Looks for newer versions of the mods installed from the browser */
+    public async checkUpdates(): Promise<UpdateCheck> {
+        const result: UpdateCheck = { updates: [], failed: [] }
+        const pending = (await modService.scanOnlyModFiles()).filter(mod => mod.source)
+
+        // A few at a time: public APIs are rate-limited
+        const worker = async () => {
+            for (let mod = pending.shift(); mod; mod = pending.shift()) {
+                const source = mod.source!
+                try {
+                    const { versions } = await this.versions(source.provider, source.projectId)
+                    const target = this.findUpdate(versions, source.versionId)
+                    if (target) {
+                        result.updates.push({
+                            file: mod.file, provider: source.provider, projectId: source.projectId,
+                            versionId: target.id, version: target.name, compatible: target.compatible,
+                        })
+                    }
+                } catch (error: any) {
+                    result.failed.push({ title: source.title, reason: error?.statusMessage || 'unknown error' })
+                }
+            }
+        }
+        await Promise.all(Array.from({ length: 4 }, worker))
+        return result
+    }
+
+    private findUpdate<T extends RemoteVersion & { compatible: boolean }>(versions: T[], installedId: string) {
+        const target = this.pickVersion(versions, {})
+        if (!target || target.id === installedId) return null
+        const installed = versions.find(v => v.id === installedId)
+        if (!installed) return target // the installed version was withdrawn
+        // Never go back in time, nor leave a version made for this server for one that is not
+        if (Date.parse(target.date) <= Date.parse(installed.date)) return null
+        if (installed.compatible && !target.compatible) return null
+        return target
     }
 
     /** Installs one at a time: installs share files and the source registry */

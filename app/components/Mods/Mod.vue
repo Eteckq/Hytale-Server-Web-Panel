@@ -14,14 +14,18 @@
             <div class="text-xs text-surface-500 truncate font-mono">{{ mod.file }}</div>
         </div>
         <div class="flex items-center gap-1">
+            <Button v-if="update" v-tooltip.top="update.compatible ? 'Update available' : 'Not listed for your Hytale version, it may not load'"
+                :label="update.version" icon="pi pi-arrow-circle-up" size="small" :severity="update.compatible ? 'info' : 'warn'"
+                :loading="updating" :disabled="busy" class="max-w-40 mr-1" :pt="{ label: { class: 'truncate' } }"
+                :aria-label="`Update to ${update.version}`" @click="emit('update')" />
             <a v-if="mod.source" :href="mod.source.url" target="_blank" rel="noopener noreferrer">
                 <Button v-tooltip.top="`Open on ${mod.source.provider === 'curseforge' ? 'CurseForge' : 'Modtale'}`"
                     icon="pi pi-external-link" severity="secondary" text rounded />
             </a>
             <Button v-if="mod.directoryConfig" v-tooltip.top="'Edit configuration'" icon="pi pi-cog" severity="secondary"
                 text rounded @click="visible = true" />
-            <Button v-tooltip.top="'Delete'" icon="pi pi-trash" severity="danger" text rounded @click="confirmDelete()" />
-            <ToggleSwitch v-tooltip.top="mod.enabled ? 'Disable' : 'Enable'" :modelValue="mod.enabled" class="ml-2"
+            <Button v-tooltip.top="'Delete'" icon="pi pi-trash" severity="danger" text rounded :disabled="busy" @click="confirmDelete()" />
+            <ToggleSwitch v-tooltip.top="mod.enabled ? 'Disable' : 'Enable'" :modelValue="mod.enabled" :disabled="busy" class="ml-2"
                 @update:modelValue="toggleMod()" />
         </div>
     </div>
@@ -33,13 +37,20 @@
 
 <script setup lang="ts">
 import type { Mod } from '~/pages/mods.vue'
+import type { ModUpdate } from '~~/server/services/ModBrowserService'
 
 const props = defineProps<{
     mod: Mod
+    update?: ModUpdate
+    /** This mod is being updated */
+    updating?: boolean
+    /** Any mod is being updated */
+    busy?: boolean
 }>()
 
 const emit = defineEmits<{
     (e: 'refresh'): void
+    (e: 'update'): void
 }>()
 
 const visible = ref(false)
