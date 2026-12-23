@@ -2,16 +2,22 @@
     <div class="panel-card !py-3 flex items-center gap-4 transition-opacity" :class="{ 'opacity-60': !mod.enabled }">
         <div class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center"
             :class="mod.enabled ? 'bg-sky-500/10 text-sky-300' : 'bg-white/5 text-surface-500'">
-            <i class="pi pi-box" />
+            <img v-if="mod.source?.icon" :src="mod.source.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
+                class="w-full h-full rounded-lg object-cover">
+            <i v-else class="pi pi-box" />
         </div>
         <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2">
-                <span class="font-medium text-surface-0 truncate">{{ mod.name }}</span>
-                <Tag v-if="mod.version" :value="mod.version" severity="secondary" class="!text-xs" />
+                <span class="font-medium text-surface-0 truncate">{{ mod.source?.title || mod.name }}</span>
+                <Tag v-if="mod.source?.version || mod.version" :value="mod.source?.version || mod.version" severity="secondary" class="!text-xs" />
             </div>
             <div class="text-xs text-surface-500 truncate font-mono">{{ mod.file }}</div>
         </div>
         <div class="flex items-center gap-1">
+            <a v-if="mod.source" :href="mod.source.url" target="_blank" rel="noopener noreferrer">
+                <Button v-tooltip.top="`Open on ${mod.source.provider === 'curseforge' ? 'CurseForge' : 'Modtale'}`"
+                    icon="pi pi-external-link" severity="secondary" text rounded />
+            </a>
             <Button v-if="mod.directoryConfig" v-tooltip.top="'Edit configuration'" icon="pi pi-cog" severity="secondary"
                 text rounded @click="visible = true" />
             <Button v-tooltip.top="'Delete'" icon="pi pi-trash" severity="danger" text rounded @click="confirmDelete()" />

@@ -64,6 +64,9 @@ services:
     environment:
       - PANEL_PASSWORD=${PANEL_PASSWORD:-changeme}
       - JWT_SECRET=${JWT_SECRET:-CHANGE_434_IT}
+      # Mod browser (Modtale works without a key)
+      - CURSEFORGE_API_KEY=${CURSEFORGE_API_KEY:-}
+      - MODTALE_API_KEY=${MODTALE_API_KEY:-}
       
       - SERVER_PATH=/opt/hytale/server
       - BACKUPS_PATH=/opt/hytale/backups

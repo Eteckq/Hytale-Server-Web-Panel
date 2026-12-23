@@ -7,9 +7,14 @@
                     {{ mods.length }} installed · {{ enabledCount }} enabled · changes apply after a server restart
                 </p>
             </div>
-            <Uploader chooseLabel="Upload mods" :multiple="true" accept=".jar,.zip" path="data/mods" @upload="refresh" />
+            <Uploader v-if="tab === 'installed'" chooseLabel="Upload mods" :multiple="true" accept=".jar,.zip" path="data/mods" @upload="refresh" />
         </div>
 
+        <SelectButton v-model="tab" :options="tabs" optionLabel="label" optionValue="value" :allowEmpty="false" class="self-start" />
+
+        <ModsBrowser v-if="tab === 'browse'" :installed="mods" @installed="refresh()" />
+
+        <template v-else>
         <IconField v-if="mods.length > 5">
             <InputIcon class="pi pi-search" />
             <InputText v-model="search" placeholder="Search a mod" class="w-full" />
@@ -23,14 +28,22 @@
         </div>
         <div v-else class="panel-card flex flex-col items-center gap-2 py-12 text-surface-400">
             <i class="pi pi-box text-3xl" />
-            <p>{{ search ? 'No mod matches your search' : 'No mod installed yet. Upload .jar or .zip files to get started.' }}</p>
+            <p>{{ search ? 'No mod matches your search' : 'No mod installed yet. Browse mods or upload .jar / .zip files to get started.' }}</p>
+            <Button v-if="!search" label="Browse mods" icon="pi pi-search" severity="secondary" class="mt-2" @click="tab = 'browse'" />
         </div>
+        </template>
     </div>
 </template>
 
 <script setup lang="ts">
 const { data, refresh, pending } = await useApi('/api/mods/mods', { immediate: false })
 export type Mod = NonNullable<typeof data.value>['installed'][number]
+
+const tab = ref<'installed' | 'browse'>('installed')
+const tabs = [
+    { label: 'Installed', value: 'installed' },
+    { label: 'Browse', value: 'browse' },
+]
 
 const search = ref('')
 const mods = computed(() => data.value?.installed ?? [])

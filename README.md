@@ -32,6 +32,14 @@
 - Setup a domain, with Service Name `hytale-manager` and Container Port `80` 
 
 
+## Mod browser
+
+The Mods page can search and install mods, with their required dependencies, from:
+
+- **Modtale**: works out of the box
+- **CurseForge**: needs a free API key from [console.curseforge.com](https://console.curseforge.com), set as
+  `CURSEFORGE_API_KEY` (in single quotes, the key contains `$` characters)
+
 ## Import your world
 
 Once the app is running, you can import a world directly from the panel.
