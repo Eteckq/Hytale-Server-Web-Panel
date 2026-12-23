@@ -17,6 +17,14 @@ export interface ModSource {
 
 const isModFile = (file: string) => /\.(jar|zip)$/i.test(file)
 
+/** Checks the name of a file already on disk. It must be kept as is: uploaded mods can contain spaces, +, (1)... */
+function checkModFile(file: unknown): string {
+    if (typeof file !== 'string' || !isModFile(file) || /[\\/\0]/.test(file)) {
+        throw createError({ statusCode: 400, statusMessage: 'Invalid mod file' })
+    }
+    return file
+}
+
 class ModService {
 
     private dataPath = process.env.DATA_PATH || '/opt/hytale/data'
@@ -101,7 +109,7 @@ class ModService {
 
     /** Moves a mod between mods/ and mods_disabled/, returns the new enabled state */
     public async toggleMod(file: string) {
-        file = sanitizeFilename(file)
+        file = checkModFile(file)
         const enabledPath = path.join(this.modFolder, file)
         const disabledPath = path.join(this.disabledModFolder, file)
 
@@ -117,7 +125,7 @@ class ModService {
     }
 
     public async deleteMod(file: string) {
-        file = sanitizeFilename(file)
+        file = checkModFile(file)
         const targets = [path.join(this.modFolder, file), path.join(this.disabledModFolder, file)]
         const existing = (await Promise.all(targets.map(async t => (await fs.pathExists(t)) ? t : null)))
             .filter((t): t is string => t !== null)

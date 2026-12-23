@@ -57,8 +57,15 @@ const visible = ref(false)
 const confirm = useConfirm()
 const toast = useToast()
 
+const showError = (summary: string, error: any) =>
+    toast.add({ severity: 'error', summary, detail: error?.data?.statusMessage || 'Something went wrong', life: 8000 })
+
 const toggleMod = async () => {
-    await $fetch('/api/mods/toggle', { method: 'PATCH', body: { modFile: props.mod.file } })
+    try {
+        await $fetch('/api/mods/toggle', { method: 'PATCH', body: { modFile: props.mod.file } })
+    } catch (error) {
+        showError(`Could not ${props.mod.enabled ? 'disable' : 'enable'} ${props.mod.file}`, error)
+    }
     emit('refresh')
 }
 
@@ -70,8 +77,12 @@ const confirmDelete = () => {
         rejectProps: { label: 'Cancel', severity: 'secondary', outlined: true },
         acceptProps: { label: 'Delete', severity: 'danger' },
         accept: async () => {
-            await $fetch('/api/mods/mod', { method: 'DELETE', body: { modFile: props.mod.file } })
-            toast.add({ severity: 'success', summary: 'Mod deleted', detail: props.mod.file, life: 3000 })
+            try {
+                await $fetch('/api/mods/mod', { method: 'DELETE', body: { modFile: props.mod.file } })
+                toast.add({ severity: 'success', summary: 'Mod deleted', detail: `${props.mod.file} was removed. Restart the server to unload it.`, life: 6000 })
+            } catch (error) {
+                showError(`Could not delete ${props.mod.file}`, error)
+            }
             emit('refresh')
         },
     })
